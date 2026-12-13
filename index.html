@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AskaraFakta — Cek fakta, gambar, dan link sebelum menyebarkan</title>
+    <meta
+      name="description"
+      content="AskaraFakta membantu memeriksa klaim, gambar, dan tautan mencurigakan. Karya Kelompok 30 Pengabdian Masyarakat Universitas Bhakti Kencana 2026/2027."
+    />
+    <meta name="theme-color" content="#C2410C" />
+    <meta name="author" content="Kelompok 30 Pengmas Universitas Bhakti Kencana" />
+
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon-64.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="AskaraFakta — Cek fakta, gambar, dan link" />
+    <meta
+      property="og:description"
+      content="Chatbot AI, deteksi gambar hoaks, dan pemeriksaan tautan mencurigakan dalam satu tempat."
+    />
+    <meta property="og:image" content="/icon-512.png" />
+    <meta name="twitter:card" content="summary" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <script>
+      (function () {
+        try {
+          var stored = window.localStorage.getItem('askarafakta.tema');
+          var dark = stored ? stored === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+          if (dark) document.documentElement.classList.add('dark');
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+        } catch (error) {
+          /* tema mengikuti preferensi sistem */
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
