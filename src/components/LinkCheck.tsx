@@ -68,7 +68,7 @@ export function LinkCheck() {
         <div className="space-y-1">
           <h2 className="font-display text-lg font-medium text-ink">Cek link</h2>
           <p className="text-sm text-ink-2">
-            Tempel tautan berita atau pesan yang mencurigakan. Sistem memeriksa domain, enkripsi, bahasa judul, dan
+            Tempel tautan berita atau pesan yang mencurigakan. Askara memeriksa domain, enkripsi, bahasa judul, dan
             isi halamannya.
           </p>
         </div>

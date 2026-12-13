@@ -7,6 +7,7 @@ import { clearChat, loadChat, saveChat } from '../lib/storage';
 import { takePendingInput } from '../lib/pending';
 import { uid } from '../lib/utils';
 import { ResultCard } from './ResultCard';
+import { Logo } from './Logo';
 
 interface TypewriterProps {
   text: string;
@@ -129,13 +130,13 @@ export function ChatPanel() {
   const empty = messages.length === 0;
 
   return (
-    <section className="flex flex-col gap-4" aria-label="Chatbot AI">
+    <section className="flex flex-col gap-4" aria-label="Askara">
       <div className="card flex min-h-[26rem] flex-col overflow-hidden">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
           <div>
-            <h2 className="font-display text-lg font-medium text-ink">Chatbot AI</h2>
+            <h2 className="font-display text-lg font-medium text-ink">Askara</h2>
             <p className="text-xs text-ink-3">
-              {model ? `Model: ${model}` : 'Tanyakan satu klaim, jawabannya disertai rujukan.'}
+              {model ? `Model: ${model}` : 'Asisten AI pemeriksa informasi.'}
             </p>
           </div>
           {!empty && (
@@ -150,14 +151,14 @@ export function ChatPanel() {
           {empty ? (
             <div className="space-y-5 py-4">
               <div className="flex gap-3">
-                <img src="/logo-mark.png" alt="" width={36} height={28} className="mt-0.5 h-7 w-auto shrink-0" />
+                <Logo className="mt-0.5 h-7 w-auto shrink-0" />
                 <div className="max-w-prose space-y-2">
                   <p className="font-display text-xl leading-snug font-medium text-ink">
-                    Tulis klaim yang ingin diperiksa.
+                    Halo, saya Askara.
                   </p>
                   <p className="text-sm leading-relaxed text-ink-2">
-                    Saya akan menjelaskan apakah klaim itu didukung fakta, perlu dicek lagi, atau berindikasi hoaks,
-                    lengkap dengan dasar pemeriksaan dan rujukannya.
+                    Tulis klaim yang ingin diperiksa. Saya akan menjelaskan apakah klaim itu didukung fakta, perlu
+                    dicek lagi, atau berindikasi hoaks, lengkap dengan dasar pemeriksaan dan rujukannya.
                   </p>
                 </div>
               </div>
@@ -182,15 +183,15 @@ export function ChatPanel() {
           ) : (
             messages.map((message) =>
               message.role === 'user' ? (
-                <div key={message.id} className="flex justify-end">
+                <div key={message.id} className="animate-rise flex justify-end">
                   <p className="max-w-[85%] rounded-2xl rounded-br-sm bg-brand px-4 py-2.5 text-sm leading-relaxed text-on-brand sm:max-w-[75%]">
                     {message.content}
                   </p>
                 </div>
               ) : (
-                <div key={message.id} className="space-y-3">
+                <div key={message.id} className="animate-rise space-y-3">
                   <div className="flex gap-3">
-                    <img src="/logo-mark.png" alt="" width={36} height={28} className="mt-1 h-6 w-auto shrink-0" />
+                    <Logo className="mt-1 h-6 w-auto shrink-0" />
                     <div className="max-w-prose space-y-3 text-sm leading-relaxed text-ink">
                       {message.streaming ? (
                         <Typewriter text={message.content} onDone={() => finishStreaming(message.id)} />
@@ -207,7 +208,7 @@ export function ChatPanel() {
 
           {pending && (
             <div className="flex items-center gap-3">
-              <img src="/logo-mark.png" alt="" width={36} height={28} className="h-6 w-auto shrink-0" />
+              <Logo className="h-6 w-auto shrink-0" />
               <p className="flex items-center gap-1.5 text-sm text-ink-2">
                 <span>Memeriksa klaim</span>
                 <span className="typing-dot h-1.5 w-1.5 rounded-full bg-ink-3" aria-hidden="true" />

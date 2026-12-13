@@ -8,7 +8,7 @@ import { ImageCheck } from './ImageCheck';
 import { LinkCheck } from './LinkCheck';
 
 const TABS: Array<{ id: ToolKind; label: string; hint: string; Icon: typeof MessageSquare }> = [
-  { id: 'chat', label: 'Chatbot AI', hint: 'Tanya klaim', Icon: MessageSquare },
+  { id: 'chat', label: 'Askara', hint: 'Asisten AI', Icon: MessageSquare },
   { id: 'gambar', label: 'Cek gambar', hint: 'Unggah foto', Icon: ImageIcon },
   { id: 'link', label: 'Cek link', hint: 'Tempel tautan', Icon: Link2 },
 ];
@@ -21,7 +21,7 @@ const TIPS = [
 
 const PRIVACY = [
   'Tanpa login dan tanpa akun.',
-  'Percakapan chatbot hanya hidup selama tab ini terbuka.',
+  'Percakapan dengan Askara hanya hidup selama tab ini terbuka.',
   'Hasil cek gambar dan link tidak disimpan setelah halaman ditutup.',
 ];
 
@@ -91,7 +91,7 @@ export function CekView() {
                   tabIndex={selected ? 0 : -1}
                   onClick={() => selectTab(tab.id)}
                   onKeyDown={(event) => onTabKeyDown(event, index)}
-                  className={`flex min-h-[48px] items-center gap-2 rounded-xl border px-4 py-2 text-left transition-colors ${
+                  className={`flex min-h-[48px] items-center gap-2 rounded-xl border px-4 py-2 text-left transition-colors active:scale-[0.98] ${
                     selected
                       ? 'border-brand bg-brand-soft text-ink'
                       : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink'

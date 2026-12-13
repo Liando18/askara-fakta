@@ -1,4 +1,6 @@
 import { hrefFor } from '../lib/router';
+import { TeamSection } from './TeamSection';
+import { Logo } from './Logo';
 
 const STEPS = [
   {
@@ -20,7 +22,7 @@ const STEPS = [
 const LIMITS = [
   'Hasil analisis adalah alat bantu, bukan pengganti verifikasi dari lembaga resmi.',
   'Putusan "berindikasi hoaks" berarti ditemukan ciri yang meragukan, bukan vonis atas pembuat konten.',
-  'Tidak ada riwayat yang disimpan. Percakapan chatbot hanya hidup selama tab terbuka dan hilang saat tab ditutup.',
+  'Tidak ada riwayat yang disimpan. Percakapan dengan Askara hanya hidup selama tab terbuka dan hilang saat tab ditutup.',
 ];
 
 export function AboutView() {
@@ -35,7 +37,15 @@ export function AboutView() {
         </p>
       </div>
 
-      <div className="mt-10 grid gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:gap-14">
+      <div className="mt-8 border-t border-line">
+        <TeamSection
+          headingId="tentang-anggota"
+          description="AskaraFakta dikerjakan oleh tim dosen dan mahasiswa Universitas Bhakti Kencana."
+          contained={false}
+        />
+      </div>
+
+      <div className="border-t border-line pt-10 grid gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:gap-14">
         <div className="space-y-10">
           <section className="space-y-3" aria-labelledby="tentang-tujuan">
             <h2 id="tentang-tujuan" className="font-display text-2xl font-medium text-ink">
@@ -83,7 +93,7 @@ export function AboutView() {
         <aside className="space-y-6">
           <section className="card p-5 sm:p-6" aria-labelledby="tentang-institusi">
             <div className="flex items-center gap-3">
-              <img src="/logo-mark.png" alt="" width={56} height={43} className="h-11 w-auto" />
+              <Logo className="h-11 w-auto" />
               <div>
                 <h2 id="tentang-institusi" className="font-sans text-base font-semibold text-ink">
                   Universitas Bhakti Kencana
@@ -107,15 +117,16 @@ export function AboutView() {
                 <dd className="text-ink-2">React, TypeScript, Vite, dan Tailwind CSS.</dd>
               </div>
               <div>
-                <dt className="font-semibold text-ink">Model AI</dt>
+                <dt className="font-semibold text-ink">Askara</dt>
                 <dd className="text-ink-2">
-                  OpenRouter dengan model gratis. Sistem memilih model gratis yang tersedia secara otomatis.
+                  Asisten AI di balik chatbot dan semua fitur deteksi. Askara berjalan di OpenRouter dengan model
+                  gratis yang dipilih otomatis.
                 </dd>
               </div>
               <div>
                 <dt className="font-semibold text-ink">Penyimpanan</dt>
                 <dd className="text-ink-2">
-                  Percakapan chatbot di penyimpanan sesi tab, pilihan tema di penyimpanan lokal. Tidak ada database
+                  Percakapan dengan Askara di penyimpanan sesi tab, pilihan tema di penyimpanan lokal. Tidak ada database
                   dan tidak ada akun.
                 </dd>
               </div>
@@ -126,6 +137,7 @@ export function AboutView() {
           </section>
         </aside>
       </div>
+
     </div>
   );
 }

@@ -124,7 +124,8 @@ export function ResultCard({ result, onRemove }: ResultCardProps) {
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
           <p className="text-xs text-ink-3">
-            {result.model ? `Model: ${result.model}. ` : ''}Hasil analisis otomatis, tetap periksa sumber aslinya.
+            Analisis oleh Askara{result.model ? ` · model ${result.model}` : ''}. Hasil otomatis, tetap periksa sumber
+            aslinya.
           </p>
           <div className="flex items-center gap-2">
             {onRemove && (

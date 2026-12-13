@@ -43,7 +43,7 @@ export const VERDICT_LABEL: Record<Verdict, string> = {
 };
 
 export const TOOL_LABEL: Record<ToolKind, string> = {
-  chat: 'Chatbot AI',
+  chat: 'Askara',
   gambar: 'Cek gambar',
   link: 'Cek link',
 };

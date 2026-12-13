@@ -1,7 +1,8 @@
 import { hrefFor } from '../lib/router';
+import { Logo } from './Logo';
 
 const TOOLS = [
-  { label: 'Chatbot AI', href: hrefFor('cek', { alat: 'chat' }) },
+  { label: 'Askara', href: hrefFor('cek', { alat: 'chat' }) },
   { label: 'Cek gambar', href: hrefFor('cek', { alat: 'gambar' }) },
   { label: 'Cek link', href: hrefFor('cek', { alat: 'link' }) },
 ];
@@ -19,7 +20,7 @@ export function Footer() {
       <div className="container-page grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr]">
         <div className="space-y-4">
           <div className="flex items-center gap-2.5">
-            <img src="/logo-mark.png" alt="" width={44} height={34} className="h-8 w-auto" />
+            <Logo className="h-8 w-auto" />
             <span className="font-display text-lg font-semibold text-ink">AskaraFakta</span>
           </div>
           <p className="max-w-sm text-sm leading-relaxed text-ink-2">

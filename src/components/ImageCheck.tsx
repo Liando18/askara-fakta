@@ -123,8 +123,8 @@ export function ImageCheck() {
         <div className="space-y-1">
           <h2 className="font-display text-lg font-medium text-ink">Cek gambar</h2>
           <p className="text-sm text-ink-2">
-            Unggah tangkapan layar atau foto yang diterima. Sistem memeriksa metadata, teks di dalam gambar, dan
-            kemiripannya dengan gambar lain.
+            Unggah tangkapan layar atau foto yang diterima. Askara membaca teks di dalam gambar, menilai isinya, dan
+            mencari tanda penyuntingan.
           </p>
         </div>
 
@@ -202,7 +202,17 @@ export function ImageCheck() {
                   disabled={running || !HAS_API_KEY}
                   className="group flex w-full items-center gap-3 rounded-xl border border-line p-2 text-left transition-colors hover:border-line-strong hover:bg-surface-2 disabled:opacity-60"
                 >
-                  <img src={sample.src} alt="" className="h-14 w-14 shrink-0 rounded-lg border border-line object-cover" />
+                  <img
+                    src={`${sample.src.replace(/\.png$/, '')}-160.webp`}
+                    srcSet={`${sample.src.replace(/\.png$/, '')}-160.webp 160w, ${sample.src.replace(/\.png$/, '')}-320.webp 320w`}
+                    sizes="56px"
+                    width={160}
+                    height={110}
+                    loading="lazy"
+                    decoding="async"
+                    alt=""
+                    className="h-14 w-14 shrink-0 rounded-lg border border-line object-cover"
+                  />
                   <span className="min-w-0">
                     <span className="block text-sm font-medium text-ink">{sample.label}</span>
                     <span className="block text-xs leading-snug text-ink-3">{sample.caption}</span>
