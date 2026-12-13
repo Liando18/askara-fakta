@@ -1,6 +1,7 @@
 import type { AnalysisResult, ChatMessage, ImageMeta, ToolKind } from '../types';
 import { hostnameOf, normalizeUrl, uid } from '../lib/utils';
 import {
+  AiError,
   BASE_RULES,
   complete,
   JSON_SCHEMA_HINT,
@@ -81,13 +82,18 @@ async function askVerdict(
     const retry = await complete({
       system,
       vision,
+      maxTokens: 2600,
       messages: [
         ...messages,
         { role: 'assistant', content: first.content.slice(0, 1500) },
         { role: 'user', content: 'Jawabanmu bukan JSON valid. Kirim ulang HANYA objek JSON sesuai skema, tanpa teks lain.' },
       ],
     });
-    return { ai: parseVerdict(retry.content), model: retry.model };
+    try {
+      return { ai: parseVerdict(retry.content), model: retry.model };
+    } catch {
+      throw new AiError('Jawaban AI terputus sebelum selesai. Coba kirim ulang.');
+    }
   }
 }
 
@@ -126,8 +132,12 @@ export async function askChat(
   try {
     ai = parseVerdict(streamed.content);
   } catch {
-    const retry = await complete({ system: CHAT_SYSTEM, messages });
-    ai = parseVerdict(retry.content);
+    const retry = await complete({ system: CHAT_SYSTEM, messages, maxTokens: 2600 });
+    try {
+      ai = parseVerdict(retry.content);
+    } catch {
+      throw new AiError('Jawaban AI terputus sebelum selesai. Coba kirim ulang.');
+    }
     model = retry.model;
   }
   if (!ai.isClaim) return { answer: ai.answer, model };

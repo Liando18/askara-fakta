@@ -14,7 +14,6 @@ export function ChatPanel() {
   const [input, setInput] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [model, setModel] = useState('');
   const [elapsed, setElapsed] = useState(0);
   const [streamingId, setStreamingId] = useState<string | null>(null);
   const [initialQuestion] = useState(() => takePendingInput('chat'));
@@ -72,7 +71,6 @@ export function ChatPanel() {
           current.map((message) => (message.id === assistantId ? { ...message, content: partial } : message)),
         );
       });
-      setModel(reply.model);
       setMessages((current) =>
         current.map((message) =>
           message.id === assistantId
@@ -101,7 +99,6 @@ export function ChatPanel() {
 
   function startNewChat() {
     setMessages([]);
-    setModel('');
     setError(null);
     clearChat();
     textareaRef.current?.focus();
@@ -120,16 +117,19 @@ export function ChatPanel() {
     <section className="flex flex-col gap-4" aria-label="Askara">
       <div className="card flex min-h-[26rem] flex-col overflow-hidden">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
-          <div>
+          <div className="min-w-0">
             <h2 className="font-display text-lg font-medium text-ink">Askara</h2>
-            <p className="text-xs text-ink-3">
-              {model ? `Model: ${model}` : 'Asisten AI pemeriksa informasi.'}
-            </p>
+            <p className="truncate text-xs text-ink-3">Asisten AI pemeriksa informasi</p>
           </div>
           {!empty && (
-            <button type="button" onClick={startNewChat} className="btn btn-ghost text-sm">
+            <button
+              type="button"
+              onClick={startNewChat}
+              className="btn btn-ghost shrink-0 px-2 text-sm whitespace-nowrap sm:px-3"
+            >
               <SquarePen className="h-4 w-4" aria-hidden="true" />
-              Percakapan baru
+              <span className="hidden sm:inline">Percakapan baru</span>
+              <span className="sm:hidden">Baru</span>
             </button>
           )}
         </div>
@@ -243,8 +243,8 @@ export function ChatPanel() {
               onChange={(event) => setInput(event.target.value)}
               onKeyDown={handleKeyDown}
               disabled={!HAS_API_KEY}
-              placeholder="Contoh: benarkah air hangat menyembuhkan semua virus?"
-              className="field max-h-[180px] resize-none disabled:opacity-60"
+              placeholder="Tulis klaim yang ingin diperiksa"
+              className="field max-h-[180px] min-h-[48px] resize-none disabled:opacity-60"
             />
             <button
               type="submit"

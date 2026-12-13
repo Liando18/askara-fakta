@@ -11,6 +11,24 @@ export const HAS_API_KEY = API_KEY.length > 0;
 
 export class AiError extends Error {}
 
+/**
+ * Mengubah kegagalan teknis menjadi kalimat yang bisa dipahami pengguna.
+ * Rincian aslinya tetap dicatat di konsol untuk keperluan penelusuran.
+ */
+function friendlyError(detail: string): AiError {
+  console.warn('[Askara] permintaan AI gagal:', detail);
+  if (/429|batas permintaan|rate/i.test(detail)) {
+    return new AiError('Terlalu banyak permintaan dalam waktu singkat. Tunggu sebentar lalu coba lagi.');
+  }
+  if (/koneksi|fetch|network|timeout|abort|terputus/i.test(detail)) {
+    return new AiError('Koneksi ke layanan AI terputus. Periksa internet lalu coba lagi.');
+  }
+  if (/tidak mengembalikan jawaban/i.test(detail)) {
+    return new AiError('Layanan AI belum memberi jawaban. Coba lagi sebentar lagi.');
+  }
+  return new AiError('Layanan AI sedang tidak bisa menjawab. Coba lagi beberapa saat.');
+}
+
 interface ModelInfo {
   id: string;
   context_length?: number;
@@ -110,7 +128,9 @@ async function candidateModels(vision: boolean): Promise<string[]> {
   const pool = free.filter((model) => (vision ? acceptsImage(model) : true));
   const available = new Set(pool.map((model) => model.id));
 
-  const preferred = (vision ? PREFERRED_VISION : PREFERRED_TEXT).filter((id) => available.has(id) || id === AUTO_FREE_MODEL);
+  // Bila daftar model gagal diambil, tetap coba model yang sudah dikenal.
+  const known = vision ? PREFERRED_VISION : PREFERRED_TEXT;
+  const preferred = available.size === 0 ? known : known.filter((id) => available.has(id) || id === AUTO_FREE_MODEL);
   const rest = pool
     .map((model) => model.id)
     .filter((id) => !preferred.includes(id))
@@ -146,7 +166,7 @@ function buildBody(model: string, { system, messages, maxTokens = 1600 }: Comple
   });
 }
 
-function readStreamEvent(line: string): { delta?: string; model?: string; error?: string } | null {
+function readStreamEvent(line: string): { delta?: string; model?: string; finish?: string; error?: string } | null {
   const trimmed = line.trim();
   if (!trimmed.startsWith('data:')) return null;
   const payload = trimmed.slice(5).trim();
@@ -154,10 +174,15 @@ function readStreamEvent(line: string): { delta?: string; model?: string; error?
   try {
     const json = JSON.parse(payload) as {
       model?: string;
-      choices?: Array<{ delta?: { content?: string } }>;
+      choices?: Array<{ delta?: { content?: string }; finish_reason?: string | null }>;
       error?: { message?: string };
     };
-    return { delta: json.choices?.[0]?.delta?.content, model: json.model, error: json.error?.message };
+    return {
+      delta: json.choices?.[0]?.delta?.content,
+      model: json.model,
+      finish: json.choices?.[0]?.finish_reason ?? undefined,
+      error: json.error?.message,
+    };
   } catch {
     return null;
   }
@@ -167,127 +192,145 @@ function readStreamEvent(line: string): { delta?: string; model?: string; error?
  * Versi streaming: teks dikirim potongan demi potongan sehingga jawaban mulai terlihat
  * dalam hitungan detik, meski model masih menyusun bagian berikutnya.
  */
-export async function streamComplete({ system, messages, vision = false, maxTokens = 1600, onText }: StreamOptions): Promise<CompletionResult> {
+/**
+ * Permintaan tanpa streaming. Dipakai untuk cek gambar dan cek link, serta sebagai
+ * cadangan bila jawaban streaming tidak bisa dibaca.
+ */
+export async function complete({ system, messages, vision = false, maxTokens = 2000 }: CompleteOptions): Promise<CompletionResult> {
   if (!HAS_API_KEY) {
-    throw new AiError('API key OpenRouter belum diatur. Isi VITE_OPENROUTER_API_KEY pada berkas .env.');
+    console.warn('[Askara] VITE_OPENROUTER_API_KEY belum diisi.');
+    throw new AiError('Layanan AI belum siap. Pengelola aplikasi perlu mengatur kunci akses.');
   }
 
   const candidates = await candidateModels(vision);
-  let lastError = 'Tidak ada model gratis yang tersedia saat ini.';
+  let lastError = 'Tidak ada model yang tersedia saat ini.';
 
   for (const model of candidates) {
-    try {
-      const response = await fetch(`${BASE_URL}/chat/completions`, {
-        method: 'POST',
-        headers: headers(),
-        body: buildBody(model, { system, messages, maxTokens }, true),
-        signal: AbortSignal.timeout(45000),
-      });
+    // Bila model kehabisan token sebelum menjawab, ulangi sekali dengan anggaran lebih besar.
+    for (const budget of [maxTokens, Math.round(maxTokens * 1.8)]) {
+      try {
+        const response = await fetch(`${BASE_URL}/chat/completions`, {
+          method: 'POST',
+          headers: headers(),
+          body: buildBody(model, { system, messages, maxTokens: budget }, false),
+          signal: AbortSignal.timeout(30000),
+        });
 
-      if (!response.ok || !response.body) {
-        lastError = response.status === 429 ? 'Batas permintaan model gratis tercapai. Coba lagi beberapa saat.' : `Model ${model} gagal (${response.status}).`;
-        continue;
-      }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      let content = '';
-      let usedModel = model;
-      let failure: string | null = null;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
-
-        for (const line of lines) {
-          const event = readStreamEvent(line);
-          if (!event) continue;
-          if (event.error) {
-            failure = event.error;
-            break;
-          }
-          if (event.model) usedModel = event.model;
-          if (event.delta) {
-            content += event.delta;
-            onText?.(content);
-          }
+        if (!response.ok) {
+          const detail = (await response.text()).slice(0, 200);
+          lastError =
+            response.status === 429
+              ? 'Batas permintaan model gratis tercapai. Coba lagi beberapa saat.'
+              : `Model ${model} gagal (${response.status}). ${detail}`;
+          break;
         }
-        if (failure) break;
-      }
 
-      if (failure) {
-        lastError = failure;
-        continue;
-      }
-      if (!content.trim()) {
+        const data = (await response.json()) as {
+          model?: string;
+          choices?: Array<{ message?: { content?: string | null }; finish_reason?: string }>;
+          error?: { message?: string };
+        };
+
+        if (data.error?.message) {
+          lastError = data.error.message;
+          break;
+        }
+
+        const content = data.choices?.[0]?.message?.content ?? '';
+        if (content.trim()) return { content, model: data.model ?? model };
+
         lastError = `Model ${model} tidak mengembalikan jawaban.`;
-        continue;
+        if (data.choices?.[0]?.finish_reason !== 'length') break;
+      } catch (cause) {
+        lastError = cause instanceof Error ? cause.message : 'Koneksi ke OpenRouter gagal.';
+        break;
       }
-
-      return { content, model: usedModel };
-    } catch (cause) {
-      lastError = cause instanceof Error ? cause.message : 'Koneksi ke OpenRouter gagal.';
     }
   }
 
   throw new AiError(lastError);
 }
 
-/**
- * Mengirim permintaan ke OpenRouter. Model pertama yang berhasil dipakai; bila gagal,
- * sistem mencoba model gratis lain secara otomatis.
- */
-export async function complete({ system, messages, vision = false, maxTokens = 1600 }: CompleteOptions): Promise<CompletionResult> {
+export async function streamComplete({ system, messages, vision = false, maxTokens = 2000, onText }: StreamOptions): Promise<CompletionResult> {
   if (!HAS_API_KEY) {
-    throw new AiError('API key OpenRouter belum diatur. Isi VITE_OPENROUTER_API_KEY pada berkas .env.');
+    console.warn('[Askara] VITE_OPENROUTER_API_KEY belum diisi.');
+    throw new AiError('Layanan AI belum siap. Pengelola aplikasi perlu mengatur kunci akses.');
   }
 
   const candidates = await candidateModels(vision);
-  let lastError = 'Tidak ada model gratis yang tersedia saat ini.';
+  let lastError = 'Tidak ada model yang tersedia saat ini.';
 
   for (const model of candidates) {
-    try {
-      const response = await fetch(`${BASE_URL}/chat/completions`, {
-        method: 'POST',
-        headers: headers(),
-        body: buildBody(model, { system, messages, maxTokens }, false),
-        signal: AbortSignal.timeout(30000),
-      });
+    // Bila jawaban terpotong karena kehabisan token, ulangi sekali dengan anggaran lebih besar.
+    for (const budget of [maxTokens, Math.round(maxTokens * 1.8)]) {
+      try {
+        const response = await fetch(`${BASE_URL}/chat/completions`, {
+          method: 'POST',
+          headers: headers(),
+          body: buildBody(model, { system, messages, maxTokens: budget }, true),
+          signal: AbortSignal.timeout(45000),
+        });
 
-      if (!response.ok) {
-        const detail = (await response.text()).slice(0, 200);
-        lastError = response.status === 429 ? 'Batas permintaan model gratis tercapai. Coba lagi beberapa saat.' : `Model ${model} gagal (${response.status}). ${detail}`;
-        continue;
+        if (!response.ok || !response.body) {
+          lastError =
+            response.status === 429
+              ? 'Batas permintaan model gratis tercapai. Coba lagi beberapa saat.'
+              : `Model ${model} gagal (${response.status}).`;
+          break;
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let content = '';
+        let usedModel = model;
+        let finishReason = '';
+        let failure: string | null = null;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() ?? '';
+
+          for (const line of lines) {
+            const event = readStreamEvent(line);
+            if (!event) continue;
+            if (event.error) {
+              failure = event.error;
+              break;
+            }
+            if (event.model) usedModel = event.model;
+            if (event.finish) finishReason = event.finish;
+            if (event.delta) {
+              content += event.delta;
+              onText?.(content);
+            }
+          }
+          if (failure) break;
+        }
+
+        if (failure) {
+          lastError = failure;
+          break;
+        }
+
+        if (!content.trim()) {
+          lastError = `Model ${model} tidak mengembalikan jawaban.`;
+          if (finishReason === 'length') continue;
+          break;
+        }
+
+        return { content, model: usedModel };
+      } catch (cause) {
+        lastError = cause instanceof Error ? cause.message : 'Koneksi ke OpenRouter gagal.';
+        break;
       }
-
-      const data = (await response.json()) as {
-        model?: string;
-        choices?: Array<{ message?: { content?: string | null } }>;
-        error?: { message?: string };
-      };
-
-      if (data.error?.message) {
-        lastError = data.error.message;
-        continue;
-      }
-
-      const content = data.choices?.[0]?.message?.content ?? '';
-      if (!content.trim()) {
-        lastError = `Model ${model} tidak mengembalikan jawaban.`;
-        continue;
-      }
-
-      return { content, model: data.model ?? model };
-    } catch (cause) {
-      lastError = cause instanceof Error ? cause.message : 'Koneksi ke OpenRouter gagal.';
     }
   }
 
-  throw new AiError(lastError);
+  throw friendlyError(lastError);
 }
 
 /* ── Parsing jawaban model ────────────────────────────────────── */
@@ -295,18 +338,54 @@ export async function complete({ system, messages, vision = false, maxTokens = 1
 const VERDICTS: Verdict[] = ['fakta', 'perlu-verifikasi', 'hoaks'];
 const SIGNALS: Signal[] = ['positif', 'netral', 'negatif'];
 
+/** Menutup tanda kutip, kurung, dan koma yang terpotong agar JSON separuh jadi masih bisa dibaca. */
+function repairJson(text: string): string {
+  let repaired = text.replace(/```json/gi, '').replace(/```/g, '').trim();
+  const start = repaired.indexOf('{');
+  if (start === -1) return repaired;
+  repaired = repaired.slice(start);
+
+  let inString = false;
+  let escaped = false;
+  const stack: string[] = [];
+
+  for (const char of repaired) {
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') inString = true;
+    else if (char === '{' || char === '[') stack.push(char);
+    else if (char === '}' || char === ']') stack.pop();
+  }
+
+  // Buang potongan terakhir yang belum lengkap, misalnya `, "label":`
+  repaired = repaired.replace(/,\s*$/, '').replace(/,\s*"[^"]*"\s*:\s*$/, '').replace(/"[^"]*"\s*:\s*$/, '');
+  if (inString) repaired += '"';
+  while (stack.length > 0) repaired += stack.pop() === '{' ? '}' : ']';
+  return repaired;
+}
+
 function extractJson(raw: string): Record<string, unknown> {
   const cleaned = raw.replace(/```json/gi, '').replace(/```/g, '').trim();
   const start = cleaned.indexOf('{');
+  if (start === -1) throw new AiError('Jawaban AI tidak bisa dibaca. Coba kirim ulang.');
+
   const end = cleaned.lastIndexOf('}');
-  if (start === -1 || end <= start) {
-    throw new AiError('Jawaban model tidak berbentuk JSON. Coba kirim ulang.');
+  const complete = end > start ? cleaned.slice(start, end + 1) : '';
+
+  for (const candidate of [complete, repairJson(cleaned)]) {
+    if (!candidate) continue;
+    try {
+      return JSON.parse(candidate) as Record<string, unknown>;
+    } catch {
+      /* coba bentuk berikutnya */
+    }
   }
-  try {
-    return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
-  } catch {
-    throw new AiError('Jawaban model tidak dapat dibaca. Coba kirim ulang.');
-  }
+
+  throw new AiError('Jawaban AI tidak bisa dibaca. Coba kirim ulang.');
 }
 
 function asText(value: unknown, fallback = ''): string {

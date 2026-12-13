@@ -117,9 +117,9 @@ export function LinkCheck() {
 
         <div className="mt-5 space-y-2">
           <p className="text-xs font-semibold tracking-wide text-ink-3 uppercase">Contoh tautan</p>
-          <ul className="grid gap-2 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {SAMPLE_LINKS.map((sample) => (
-              <li key={sample.url}>
+              <li key={sample.url} className="min-w-0">
                 <button
                   type="button"
                   disabled={running || !HAS_API_KEY}

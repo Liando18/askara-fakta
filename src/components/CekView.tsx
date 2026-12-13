@@ -74,7 +74,7 @@ export function CekView() {
 
       <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
         <div className="min-w-0">
-          <div role="tablist" aria-label="Pilih alat pemeriksaan" className="flex flex-wrap gap-2">
+          <div role="tablist" aria-label="Pilih alat pemeriksaan" className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
             {TABS.map((tab, index) => {
               const selected = tab.id === active;
               return (
@@ -91,16 +91,16 @@ export function CekView() {
                   tabIndex={selected ? 0 : -1}
                   onClick={() => selectTab(tab.id)}
                   onKeyDown={(event) => onTabKeyDown(event, index)}
-                  className={`flex min-h-[48px] items-center gap-2 rounded-xl border px-4 py-2 text-left transition-colors active:scale-[0.98] ${
+                  className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-center transition-colors active:scale-[0.98] sm:min-h-[48px] sm:flex-row sm:justify-start sm:gap-2 sm:px-4 sm:text-left ${
                     selected
                       ? 'border-brand bg-brand-soft text-ink'
                       : 'border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink'
                   }`}
                 >
                   <tab.Icon className={`h-4 w-4 ${selected ? 'text-brand-ink' : 'text-ink-3'}`} aria-hidden="true" />
-                  <span>
-                    <span className="block text-sm font-semibold">{tab.label}</span>
-                    <span className="block text-xs text-ink-3">{tab.hint}</span>
+                  <span className="min-w-0">
+                    <span className="block text-[13px] leading-tight font-semibold sm:text-sm">{tab.label}</span>
+                    <span className="hidden text-xs text-ink-3 sm:block">{tab.hint}</span>
                   </span>
                 </button>
               );

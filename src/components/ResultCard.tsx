@@ -96,7 +96,7 @@ export function ResultCard({ result, onRemove }: ResultCardProps) {
           <div className="space-y-2">
             <h4 className="text-xs font-semibold tracking-wide text-ink-3 uppercase">Rujukan</h4>
             <p className="text-xs leading-relaxed text-ink-3">
-              Diberikan oleh model AI. Pastikan halamannya masih aktif sebelum dibuka.
+              Diberikan oleh Askara. Pastikan halamannya masih aktif sebelum dibuka.
             </p>
             <ul className="space-y-1.5">
               {result.sources.map((source) => (
@@ -124,8 +124,7 @@ export function ResultCard({ result, onRemove }: ResultCardProps) {
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
           <p className="text-xs text-ink-3">
-            Analisis oleh Askara{result.model ? ` · model ${result.model}` : ''}. Hasil otomatis, tetap periksa sumber
-            aslinya.
+            Analisis oleh Askara. Hasil otomatis, tetap periksa sumber aslinya.
           </p>
           <div className="flex items-center gap-2">
             {onRemove && (
