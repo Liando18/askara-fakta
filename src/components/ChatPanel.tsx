@@ -9,40 +9,14 @@ import { uid } from '../lib/utils';
 import { ResultCard } from './ResultCard';
 import { Logo } from './Logo';
 
-interface TypewriterProps {
-  text: string;
-  onDone: () => void;
-}
-
-function Typewriter({ text, onDone }: TypewriterProps) {
-  const [count, setCount] = useState(() =>
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches ? text.length : 0,
-  );
-  const doneRef = useRef(false);
-
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setCount((current) => (current >= text.length ? current : current + 4));
-    }, 18);
-    return () => window.clearInterval(id);
-  }, [text]);
-
-  useEffect(() => {
-    if (count >= text.length && !doneRef.current) {
-      doneRef.current = true;
-      onDone();
-    }
-  }, [count, text.length, onDone]);
-
-  return <p className="whitespace-pre-line">{text.slice(0, count)}</p>;
-}
-
 export function ChatPanel() {
   const [messages, setMessages] = useState<ChatMessage[]>(() => loadChat());
   const [input, setInput] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [model, setModel] = useState('');
+  const [elapsed, setElapsed] = useState(0);
+  const [streamingId, setStreamingId] = useState<string | null>(null);
   const [initialQuestion] = useState(() => takePendingInput('chat'));
   const sentInitial = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -63,12 +37,19 @@ export function ChatPanel() {
     saveChat(messages);
   }, [messages]);
 
+  useEffect(() => {
+    if (!pending) return;
+    const id = window.setInterval(() => setElapsed((value) => value + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [pending]);
+
   async function send(question: string) {
     const trimmed = question.trim();
     if (!trimmed || pending || !HAS_API_KEY) return;
 
     setError(null);
     setInput('');
+    setElapsed(0);
     const history = messages;
     const userMessage: ChatMessage = {
       id: uid('msg'),
@@ -76,24 +57,36 @@ export function ChatPanel() {
       content: trimmed,
       createdAt: new Date().toISOString(),
     };
-    setMessages((current) => [...current, userMessage]);
+    const assistantId = uid('msg');
+    setMessages((current) => [
+      ...current,
+      userMessage,
+      { id: assistantId, role: 'assistant', content: '', createdAt: new Date().toISOString(), streaming: true },
+    ]);
+    setStreamingId(assistantId);
     setPending(true);
 
     try {
-      const reply = await askChat(history, trimmed);
+      const reply = await askChat(history, trimmed, (partial) => {
+        setMessages((current) =>
+          current.map((message) => (message.id === assistantId ? { ...message, content: partial } : message)),
+        );
+      });
       setModel(reply.model);
-      const assistantMessage: ChatMessage = {
-        id: uid('msg'),
-        role: 'assistant',
-        content: reply.answer,
-        createdAt: new Date().toISOString(),
-        result: reply.result,
-        streaming: true,
-      };
-      setMessages((current) => [...current, assistantMessage]);
+      setMessages((current) =>
+        current.map((message) =>
+          message.id === assistantId
+            ? { ...message, content: reply.answer, result: reply.result, streaming: false }
+            : message,
+        ),
+      );
     } catch (cause) {
+      setMessages((current) =>
+        current.filter((message) => message.id !== assistantId || message.content.trim() !== ''),
+      );
       setError(cause instanceof Error ? cause.message : 'Terjadi kesalahan saat memeriksa klaim.');
     } finally {
+      setStreamingId(null);
       setPending(false);
       textareaRef.current?.focus();
     }
@@ -105,12 +98,6 @@ export function ChatPanel() {
     void send(initialQuestion);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuestion]);
-
-  function finishStreaming(id: string) {
-    setMessages((current) =>
-      current.map((message) => (message.id === id ? { ...message, streaming: false } : message)),
-    );
-  }
 
   function startNewChat() {
     setMessages([]);
@@ -193,10 +180,20 @@ export function ChatPanel() {
                   <div className="flex gap-3">
                     <Logo className="mt-1 h-6 w-auto shrink-0" />
                     <div className="max-w-prose space-y-3 text-sm leading-relaxed text-ink">
-                      {message.streaming ? (
-                        <Typewriter text={message.content} onDone={() => finishStreaming(message.id)} />
+                      {message.streaming && message.content.trim() === '' ? (
+                        <p className="flex items-center gap-1.5 text-ink-2">
+                          <span>Menyusun jawaban</span>
+                          <span className="typing-dot h-1.5 w-1.5 rounded-full bg-ink-3" aria-hidden="true" />
+                          <span className="typing-dot h-1.5 w-1.5 rounded-full bg-ink-3" style={{ animationDelay: '150ms' }} aria-hidden="true" />
+                          <span className="typing-dot h-1.5 w-1.5 rounded-full bg-ink-3" style={{ animationDelay: '300ms' }} aria-hidden="true" />
+                        </p>
                       ) : (
-                        <p className="whitespace-pre-line">{message.content}</p>
+                        <p className="whitespace-pre-line">
+                          {message.content}
+                          {message.streaming && (
+                            <span className="ml-0.5 inline-block h-[0.9em] w-[2px] translate-y-[0.1em] animate-caret bg-brand align-baseline" aria-hidden="true" />
+                          )}
+                        </p>
                       )}
                     </div>
                   </div>
@@ -206,11 +203,11 @@ export function ChatPanel() {
             )
           )}
 
-          {pending && (
+          {pending && !streamingId && (
             <div className="flex items-center gap-3">
               <Logo className="h-6 w-auto shrink-0" />
               <p className="flex items-center gap-1.5 text-sm text-ink-2">
-                <span>Memeriksa klaim</span>
+                <span>{elapsed > 0 ? `Memeriksa klaim · ${elapsed} detik` : 'Memeriksa klaim'}</span>
                 <span className="typing-dot h-1.5 w-1.5 rounded-full bg-ink-3" aria-hidden="true" />
                 <span className="typing-dot h-1.5 w-1.5 rounded-full bg-ink-3" style={{ animationDelay: '150ms' }} aria-hidden="true" />
                 <span className="typing-dot h-1.5 w-1.5 rounded-full bg-ink-3" style={{ animationDelay: '300ms' }} aria-hidden="true" />

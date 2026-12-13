@@ -69,7 +69,7 @@ function looksLikeUrl(value: string): boolean {
 
 function HeroPreviewCard() {
   return (
-    <div className="animate-float">
+    <div className="hidden animate-float lg:block">
       <div
         role="group"
         aria-label="Contoh hasil pemeriksaan"

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { warmUp } from './services/openrouter';
 import { AboutView } from './components/AboutView';
 import { Backdrop } from './components/Backdrop';
 import { CekView } from './components/CekView';
@@ -15,6 +16,10 @@ const TITLES: Record<RouteName, string> = {
 
 export default function App() {
   const route = useRoute();
+
+  useEffect(() => {
+    warmUp();
+  }, []);
 
   useEffect(() => {
     document.title = TITLES[route.name];

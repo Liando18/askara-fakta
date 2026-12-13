@@ -44,6 +44,22 @@ export interface AiVerdict {
 }
 
 let modelsCache: ModelInfo[] | null = null;
+let modelsRequest: Promise<ModelInfo[]> | null = null;
+
+/**
+ * Model gratis yang diukur paling cepat dan konsisten mengembalikan JSON.
+ * Model penalaran berat (mis. flint, nemotron ultra) ditaruh di belakang karena butuh puluhan detik.
+ */
+const PREFERRED_TEXT = [
+  'nvidia/nemotron-3.5-lightning:free',
+  'nvidia/nemotron-3.5-super-vl:free',
+  'openrouter/free',
+];
+
+const PREFERRED_VISION = ['nvidia/nemotron-3.5-super-vl:free', 'openrouter/free'];
+
+/** Batas token untuk penalaran agar jawaban tidak tertahan lama. */
+const REASONING_BUDGET = 128;
 
 function headers(): Record<string, string> {
   return {
@@ -64,7 +80,7 @@ function acceptsImage(model: ModelInfo): boolean {
   return (model.architecture?.modality ?? '').includes('image');
 }
 
-async function listFreeModels(): Promise<ModelInfo[]> {
+async function fetchFreeModels(): Promise<ModelInfo[]> {
   if (modelsCache) return modelsCache;
   try {
     const response = await fetch(`${BASE_URL}/models`, { headers: headers() });
@@ -77,14 +93,34 @@ async function listFreeModels(): Promise<ModelInfo[]> {
   }
 }
 
+function listFreeModels(): Promise<ModelInfo[]> {
+  if (!modelsRequest) modelsRequest = fetchFreeModels();
+  return modelsRequest;
+}
+
+/** Memuat daftar model lebih awal supaya permintaan pertama tidak menunggu. */
+export function warmUp(): void {
+  void listFreeModels();
+}
+
 async function candidateModels(vision: boolean): Promise<string[]> {
   if (MODEL_OVERRIDE) return [MODEL_OVERRIDE];
 
   const free = await listFreeModels();
   const pool = free.filter((model) => (vision ? acceptsImage(model) : true));
-  const ranked = [...pool].sort((a, b) => (b.context_length ?? 0) - (a.context_length ?? 0)).map((model) => model.id);
+  const available = new Set(pool.map((model) => model.id));
 
-  return [AUTO_FREE_MODEL, ...ranked.filter((id) => id !== AUTO_FREE_MODEL)].slice(0, 4);
+  const preferred = (vision ? PREFERRED_VISION : PREFERRED_TEXT).filter((id) => available.has(id) || id === AUTO_FREE_MODEL);
+  const rest = pool
+    .map((model) => model.id)
+    .filter((id) => !preferred.includes(id))
+    .sort((a, b) => {
+      const modelA = pool.find((model) => model.id === a);
+      const modelB = pool.find((model) => model.id === b);
+      return (modelB?.context_length ?? 0) - (modelA?.context_length ?? 0);
+    });
+
+  return [...preferred, ...rest].slice(0, 5);
 }
 
 interface CompleteOptions {
@@ -94,11 +130,44 @@ interface CompleteOptions {
   maxTokens?: number;
 }
 
+interface StreamOptions extends CompleteOptions {
+  /** Dipanggil setiap potongan teks masuk, berisi teks lengkap sejauh ini. */
+  onText?: (text: string) => void;
+}
+
+function buildBody(model: string, { system, messages, maxTokens = 1600 }: CompleteOptions, stream: boolean) {
+  return JSON.stringify({
+    model,
+    max_tokens: maxTokens,
+    temperature: 0.2,
+    reasoning: { max_tokens: REASONING_BUDGET },
+    stream,
+    messages: [{ role: 'system', content: system }, ...messages],
+  });
+}
+
+function readStreamEvent(line: string): { delta?: string; model?: string; error?: string } | null {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith('data:')) return null;
+  const payload = trimmed.slice(5).trim();
+  if (!payload || payload === '[DONE]') return null;
+  try {
+    const json = JSON.parse(payload) as {
+      model?: string;
+      choices?: Array<{ delta?: { content?: string } }>;
+      error?: { message?: string };
+    };
+    return { delta: json.choices?.[0]?.delta?.content, model: json.model, error: json.error?.message };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Mengirim permintaan ke OpenRouter. Model pertama yang berhasil dipakai; bila gagal,
- * sistem mencoba model gratis lain secara otomatis.
+ * Versi streaming: teks dikirim potongan demi potongan sehingga jawaban mulai terlihat
+ * dalam hitungan detik, meski model masih menyusun bagian berikutnya.
  */
-export async function complete({ system, messages, vision = false, maxTokens = 3200 }: CompleteOptions): Promise<CompletionResult> {
+export async function streamComplete({ system, messages, vision = false, maxTokens = 1600, onText }: StreamOptions): Promise<CompletionResult> {
   if (!HAS_API_KEY) {
     throw new AiError('API key OpenRouter belum diatur. Isi VITE_OPENROUTER_API_KEY pada berkas .env.');
   }
@@ -111,12 +180,82 @@ export async function complete({ system, messages, vision = false, maxTokens = 3
       const response = await fetch(`${BASE_URL}/chat/completions`, {
         method: 'POST',
         headers: headers(),
-        body: JSON.stringify({
-          model,
-          max_tokens: maxTokens,
-          temperature: 0.2,
-          messages: [{ role: 'system', content: system }, ...messages],
-        }),
+        body: buildBody(model, { system, messages, maxTokens }, true),
+        signal: AbortSignal.timeout(45000),
+      });
+
+      if (!response.ok || !response.body) {
+        lastError = response.status === 429 ? 'Batas permintaan model gratis tercapai. Coba lagi beberapa saat.' : `Model ${model} gagal (${response.status}).`;
+        continue;
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      let content = '';
+      let usedModel = model;
+      let failure: string | null = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+
+        for (const line of lines) {
+          const event = readStreamEvent(line);
+          if (!event) continue;
+          if (event.error) {
+            failure = event.error;
+            break;
+          }
+          if (event.model) usedModel = event.model;
+          if (event.delta) {
+            content += event.delta;
+            onText?.(content);
+          }
+        }
+        if (failure) break;
+      }
+
+      if (failure) {
+        lastError = failure;
+        continue;
+      }
+      if (!content.trim()) {
+        lastError = `Model ${model} tidak mengembalikan jawaban.`;
+        continue;
+      }
+
+      return { content, model: usedModel };
+    } catch (cause) {
+      lastError = cause instanceof Error ? cause.message : 'Koneksi ke OpenRouter gagal.';
+    }
+  }
+
+  throw new AiError(lastError);
+}
+
+/**
+ * Mengirim permintaan ke OpenRouter. Model pertama yang berhasil dipakai; bila gagal,
+ * sistem mencoba model gratis lain secara otomatis.
+ */
+export async function complete({ system, messages, vision = false, maxTokens = 1600 }: CompleteOptions): Promise<CompletionResult> {
+  if (!HAS_API_KEY) {
+    throw new AiError('API key OpenRouter belum diatur. Isi VITE_OPENROUTER_API_KEY pada berkas .env.');
+  }
+
+  const candidates = await candidateModels(vision);
+  let lastError = 'Tidak ada model gratis yang tersedia saat ini.';
+
+  for (const model of candidates) {
+    try {
+      const response = await fetch(`${BASE_URL}/chat/completions`, {
+        method: 'POST',
+        headers: headers(),
+        body: buildBody(model, { system, messages, maxTokens }, false),
+        signal: AbortSignal.timeout(30000),
       });
 
       if (!response.ok) {

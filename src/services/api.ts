@@ -8,6 +8,7 @@ import {
   type AiVerdict,
   type ChatTurn,
   type MessagePart,
+  streamComplete,
 } from './openrouter';
 
 export { HAS_API_KEY } from './openrouter';
@@ -92,13 +93,43 @@ async function askVerdict(
 
 /* ── Chatbot ──────────────────────────────────────────────────── */
 
-export async function askChat(history: ChatMessage[], question: string): Promise<ChatReply> {
+/** Mengambil isi kolom "answer" dari JSON yang masih setengah jadi, untuk ditampilkan saat streaming. */
+function partialAnswer(raw: string): string {
+  const match = raw.match(/"answer"\s*:\s*"((?:[^"\\]|\\.)*)/);
+  if (!match) return '';
+  return match[1]
+    .replace(/\\n/g, '\n')
+    .replace(/\\t/g, ' ')
+    .replace(/\\"/g, '"')
+    .replace(/\\\\/g, '\\');
+}
+
+export async function askChat(
+  history: ChatMessage[],
+  question: string,
+  onPartial?: (text: string) => void,
+): Promise<ChatReply> {
   const context: ChatTurn[] = history.slice(-6).map((message) => ({
     role: message.role,
     content: message.content,
   }));
 
-  const { ai, model } = await askVerdict(CHAT_SYSTEM, [...context, { role: 'user', content: question }]);
+  const messages: ChatTurn[] = [...context, { role: 'user', content: question }];
+  const streamed = await streamComplete({
+    system: CHAT_SYSTEM,
+    messages,
+    onText: onPartial ? (raw) => onPartial(partialAnswer(raw)) : undefined,
+  });
+
+  let ai: AiVerdict;
+  let model = streamed.model;
+  try {
+    ai = parseVerdict(streamed.content);
+  } catch {
+    const retry = await complete({ system: CHAT_SYSTEM, messages });
+    ai = parseVerdict(retry.content);
+    model = retry.model;
+  }
   if (!ai.isClaim) return { answer: ai.answer, model };
 
   return {
@@ -110,7 +141,7 @@ export async function askChat(history: ChatMessage[], question: string): Promise
 
 /* ── Cek gambar ───────────────────────────────────────────────── */
 
-async function fileToDataUrl(file: File, maxSide = 1280): Promise<string> {
+async function fileToDataUrl(file: File, maxSide = 1024): Promise<string> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const width = Math.max(1, Math.round(bitmap.width * scale));
@@ -126,7 +157,7 @@ async function fileToDataUrl(file: File, maxSide = 1280): Promise<string> {
   context.drawImage(bitmap, 0, 0, width, height);
   bitmap.close?.();
 
-  return canvas.toDataURL('image/jpeg', 0.85);
+  return canvas.toDataURL('image/jpeg', 0.82);
 }
 
 export async function analyzeImage(file: File, meta: ImageMeta, onStep?: StepReporter): Promise<AnalysisResult> {
@@ -159,9 +190,10 @@ export async function analyzeImage(file: File, meta: ImageMeta, onStep?: StepRep
 /** Mengambil teks halaman lewat pembaca publik. Gagal bila situs memblokir atau tidak terjangkau. */
 async function readPageText(url: string): Promise<string | null> {
   try {
+    // Dibatasi 7 detik: lebih baik menganalisis alamatnya saja daripada menunggu lama.
     const response = await fetch(`https://r.jina.ai/${url}`, {
       headers: { Accept: 'text/plain' },
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(7000),
     });
     if (!response.ok) return null;
     const text = await response.text();

@@ -60,7 +60,7 @@ function seo(siteUrl: string): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const siteUrl = (env.VITE_SITE_URL ?? "").trim();
 
@@ -75,7 +75,9 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
-      babel({ presets: [reactCompilerPreset()] }),
+      // React Compiler hanya dipakai saat build: di server pengembangan ia memperlambat
+      // transformasi modul sehingga muat pertama terasa berat.
+      ...(command === "build" ? [babel({ presets: [reactCompilerPreset()] })] : []),
       seo(siteUrl),
     ],
   };
